@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "comment": "Archivoryta 0.1.0 dependency lock. Exact versions + SHA-256 of the binary packages. Change a version = edit this file (never 'latest'). See docs/Dependencies.md.",
+  "sdks": {
+    "Axiontela": {
+      "version": "0.3.0",
+      "configDir": "lib/cmake/Axiontela",
+      "components": ["Base", "Text", "Utility", "IO"],
+      "packages": {
+        "windows-x64-msvc": {
+          "url": "file:///E:/source/Axiontela/out/packages/Axiontela-0.3.0-windows-x64-msvc.zip",
+          "sha256": "fcfab6dbdd360a4f5b1f4435147557ebeac2e02264d3f5c1863afde10cc04761"
+        }
+      }
+    },
+    "Compressoryta": {
+      "version": "0.1.0",
+      "configDir": "share/cmake/Compressoryta",
+      "components": [],
+      "packages": {
+        "windows-x64-msvc": {
+          "url": "file:///E:/source/Compressoryta/out/packages/Compressoryta-0.1.0-windows-x64-msvc.zip",
+          "sha256": "482e0afd84f25f08be5283e9c980a3de5a9fea462dc889ac69b7edb53e0f6af4"
+        },
+        "linux-x64-gnu": {
+          "url": "file:///E:/source/Compressoryta/out/packages/Compressoryta-0.1.0-linux-x64-gnu.tar.gz",
+          "sha256": "96b67170733404bb4b1c6e779d1e9f6a6adb7421f3588917540b1e2d18cbac59"
+        }
+      }
+    },
+    "Serivexa": {
+      "version": "0.2.0",
+      "optional": true,
+      "usedBy": "ARCHIVORYTA_ENABLE_PACKAGE (PackageManifest JSON) and the CLI --json output",
+      "configDir": "lib/cmake/Serivexa",
+      "components": ["Json"],
+      "packages": {
+        "windows-x64-msvc": {
+          "url": "file:///E:/source/Serivexa/out/packages/Serivexa-0.2.0-windows-x64-msvc.zip",
+          "sha256": "adaa6a1d01a7891c105091900d27d72c20acfe7171c449a5700df87e9ac11ed6"
+        }
+      }
+    }
+  }
+}

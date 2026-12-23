@@ -1,0 +1,18 @@
+# 예제 — 빌드 트리에서도, 설치된 패키지 (examples/) 에서도 빌드된다.
+if(NOT TARGET Archivoryta::Archivoryta)
+    cmake_minimum_required(VERSION 3.28)
+    project(ArchivorytaExamples LANGUAGES C CXX)
+    set(CMAKE_CXX_STANDARD 23)
+    find_package(Archivoryta 0.1 CONFIG REQUIRED)
+endif()
+
+foreach(example create_archive read_archive virtual_filesystem)
+    add_executable(example_${example} ${example}.cpp)
+    target_link_libraries(example_${example} PRIVATE Archivoryta::Archivoryta)
+endforeach()
+# C ABI 예제 — C API 가 포함된 빌드에서만 (ARCHIVORYTA_ENABLE_C_API / 설치 패키지의 Archivoryta_C_API)
+if((DEFINED ARCHIVORYTA_ENABLE_C_API AND ARCHIVORYTA_ENABLE_C_API) OR Archivoryta_HAS_C_API)
+    add_executable(example_c_api c_api.c)
+    set_target_properties(example_c_api PROPERTIES C_STANDARD 11 LINKER_LANGUAGE CXX)
+    target_link_libraries(example_c_api PRIVATE Archivoryta::Archivoryta)
+endif()

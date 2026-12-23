@@ -1,0 +1,5 @@
+add_executable(archivoryta_bench archivoryta_bench.cpp)
+target_link_libraries(archivoryta_bench PRIVATE Archivoryta::Archivoryta)
+if(WIN32)
+    target_link_libraries(archivoryta_bench PRIVATE psapi advapi32)
+endif()

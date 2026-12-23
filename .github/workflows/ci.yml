@@ -1,0 +1,129 @@
+# Archivoryta CI — 이 저장소에서 아직 GitHub Actions 로 실행된 적이 없다 (docs/PlatformSupport.md: Unverified).
+# 같은 단계를 로컬에서 실행해 검증했다: Windows (MSVC, build.cmd) · Linux (Docker ubuntu:24.04, SOURCE 모드).
+#
+# 의존 SDK: 잠금 파일 (archivoryta.lock.json) 의 URL 은 0.1.0 시점에 로컬 SDK 빌드 산출물 (file://) 을 가리킨다.
+# CI 에서는 같은 소유자의 SDK 저장소 (Axiontela · Compressoryta · Serivexa) 를 형제 폴더로 체크아웃해 SOURCE 모드로 빌드한다.
+# 잠금 파일이 공개 릴리스 URL 로 바뀌면 Windows 작업은 PACKAGE 모드 (기본) 로 돌린다.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SDK_OWNER: ${{ github.repository_owner }}
+  DEPS: -DARCHIVORYTA_DEPENDENCY_MODE=SOURCE -DSERIVEXA_AXIONTELA_MODE=SOURCE -DARCHIVORYTA_SDK_ROOT=${{ github.workspace }}
+
+jobs:
+  windows:
+    name: windows / ${{ matrix.preset }} / ${{ matrix.config }}
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: windows-msvc, config: debug }
+          - { preset: windows-msvc, config: release }
+          - { preset: windows-msvc-shared, config: release }
+          - { preset: windows-msvc-minimal, config: debug }
+          - { preset: windows-msvc-asan, config: debug }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: Archivoryta }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Axiontela", path: Axiontela }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Compressoryta", path: Compressoryta }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Serivexa", path: Serivexa }
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.14" }
+      - name: Configure
+        working-directory: Archivoryta
+        run: cmake --preset ${{ matrix.preset }} ${{ env.DEPS }}
+      - name: Build
+        working-directory: Archivoryta
+        run: cmake --build --preset ${{ matrix.preset }}-${{ matrix.config }}
+      - name: Test (unit, security, C ABI, CLI, interop, fuzz smoke)
+        working-directory: Archivoryta
+        run: ctest --preset ${{ matrix.preset }}-${{ matrix.config }} --output-on-failure
+
+  linux:
+    name: linux / ${{ matrix.compiler }} / ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { compiler: gcc-14, cc: gcc-14, cxx: g++-14, config: Debug, extra: "" }
+          - { compiler: gcc-14, cc: gcc-14, cxx: g++-14, config: Release, extra: "" }
+          - { compiler: clang-19, cc: clang-19, cxx: clang++-19, config: Debug, extra: "" }
+          - { compiler: clang-19-asan-ubsan, cc: clang-19, cxx: clang++-19, config: Debug,
+              extra: "-DARCHIVORYTA_ENABLE_SANITIZERS=ON -DARCHIVORYTA_ENABLE_LIBFUZZER=ON" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: Archivoryta }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Axiontela", path: Axiontela }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Compressoryta", path: Compressoryta }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.SDK_OWNER }}/Serivexa", path: Serivexa }
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-14 clang-19 libclang-rt-19-dev ninja-build zstd lz4
+      - name: Configure
+        run: >
+          cmake -S Archivoryta -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+          -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DARCHIVORYTA_WARNINGS_AS_ERRORS=ON ${{ env.DEPS }} ${{ matrix.extra }}
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j4
+      - name: libFuzzer (2 x 120 s)
+        if: contains(matrix.extra, 'LIBFUZZER')
+        run: |
+          mkdir -p seed/d corpus-zip corpus-tar
+          echo hello > seed/a.txt; head -c 3000 /dev/urandom > seed/d/r.bin
+          build/bin/archivoryta create corpus-zip/s.zip seed -q
+          for e in tar tar.gz tar.zst tar.lz4; do build/bin/archivoryta create corpus-tar/s.$e seed -q; done
+          build/bin/fuzz_zip corpus-zip -max_total_time=120 -max_len=65536 -rss_limit_mb=2048
+          build/bin/fuzz_tar corpus-tar -max_total_time=120 -max_len=65536 -rss_limit_mb=2048
+
+  # 릴리스 패키지는 잠금 파일의 정확한 의존 패키지 (SHA-256) 로만 만든다 (tools/package.cmake 는 SOURCE 모드를 거부한다).
+  # 0.1.0 잠금 파일의 URL 은 로컬 경로라 러너에서 받을 수 없다 — 공개 릴리스 URL 로 바꾼 뒤
+  # 저장소 변수 ARCHIVORYTA_RELEASE_LOCK=true 로 이 작업을 켠다 (CHANGELOG: 0.1.0 릴리스 차단 요소).
+  windows-package:
+    name: windows / package + external consumer
+    runs-on: windows-2022
+    needs: windows
+    if: ${{ vars.ARCHIVORYTA_RELEASE_LOCK == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build (PACKAGE mode, locked SHA-256)
+        run: |
+          cmake --preset windows-msvc -DARCHIVORYTA_BUILD_TESTS=OFF -DARCHIVORYTA_BUILD_BENCHMARKS=OFF
+          cmake --build --preset windows-msvc-debug
+          cmake --build --preset windows-msvc-release
+      - name: Package
+        run: cmake -DPRESET=windows-msvc -P tools/package.cmake
+      - name: External consumer test
+        run: cmake -DPACKAGE_DIR=out/packages/Archivoryta-0.1.0-windows-x64-msvc -P tools/test_consumer.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archivoryta-windows-x64-msvc
+          path: |
+            out/packages/*.zip
+            out/packages/*.sha256
