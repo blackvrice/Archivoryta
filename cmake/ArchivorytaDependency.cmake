@@ -158,7 +158,12 @@ macro(archivoryta_sdk_dependency)
         set(_ARCT_DEP_COMPONENTS ${_arct_dep_components})
     endif()
 
-    if(_ARCT_DEP_MODE STREQUAL "SOURCE")
+    # 상위 프로젝트 (예: Datoryta SOURCE 모드) 가 같은 SDK 를 이미 추가했으면 그 타깃을 쓴다 — 두 번 add_subdirectory 하면 구성이 실패한다
+    if(_ARCT_DEP_MODE STREQUAL "SOURCE" AND
+       (TARGET ${_ARCT_DEP_NAME}::Base OR TARGET ${_ARCT_DEP_NAME}::${_ARCT_DEP_NAME}))
+        set(${_ARCT_DEP_NAME}_VERSION "${_arct_dep_version}")
+        message(STATUS "${_ARCT_DEP_NAME}: using the targets already defined by the parent project")
+    elseif(_ARCT_DEP_MODE STREQUAL "SOURCE")
         if(NOT _ARCT_DEP_SOURCE_DIR OR NOT EXISTS "${_ARCT_DEP_SOURCE_DIR}/CMakeLists.txt")
             message(FATAL_ERROR "${_ARCT_DEP_NAME} SOURCE mode: '${_ARCT_DEP_SOURCE_DIR}' is not a ${_ARCT_DEP_NAME} checkout")
         endif()

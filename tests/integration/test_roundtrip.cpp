@@ -23,22 +23,29 @@ void makeTree(const fs::path& root) {
     fs::create_directories(root / "assets/emptydir");
 }
 
+// 비교용 이름은 UTF-8 로 — generic_string() 은 ANSI 코드 페이지에 없는 글자 (영문 Windows 의 한글) 에서 던진다
+std::string relativeUtf8(const fs::path& p, const fs::path& root) {
+    const std::u8string s = fs::relative(p, root).generic_u8string();
+    return {s.begin(), s.end()};
+}
+
 void compareTrees(const fs::path& a, const fs::path& b) {
     std::vector<std::string> left;
     std::vector<std::string> right;
     for (auto& e : fs::recursive_directory_iterator(a)) {
-        left.push_back(fs::relative(e.path(), a).generic_string());
+        left.push_back(relativeUtf8(e.path(), a));
     }
     for (auto& e : fs::recursive_directory_iterator(b)) {
-        right.push_back(fs::relative(e.path(), b).generic_string());
+        right.push_back(relativeUtf8(e.path(), b));
     }
     std::ranges::sort(left);
     std::ranges::sort(right);
     REQUIRE(left == right);
     for (const auto& rel : left) {
-        if (fs::is_regular_file(a / rel)) {
+        if (fs::is_regular_file(a / fs::path(std::u8string(rel.begin(), rel.end())))) {
             INFO(rel);
-            CHECK(loadFile(a / rel) == loadFile(b / rel));
+            const fs::path name(std::u8string(rel.begin(), rel.end()));
+            CHECK(loadFile(a / name) == loadFile(b / name));
         }
     }
 }

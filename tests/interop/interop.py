@@ -214,6 +214,18 @@ def python_readers():
                     FAILURES.append(f"python tarfile {ext}: emptydir is not a directory")
 
 
+def ansi_can_encode_names():
+    # Windows bsdtar 는 이름을 ANSI 코드 페이지로 바꾼다. 영문 Windows (1252) 에는 한글이 없어 그 항목만 건너뛰고 종료 코드 1 을 준다
+    if os.name != "nt":
+        return True
+    try:
+        for name in FILES:
+            name.encode("mbcs", "strict")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 def system_tar():
     tar = shutil.which("tar")
     if os.name == "nt":
@@ -263,8 +275,12 @@ def system_tar():
                                                   or "not supported" in err.lower()):
                 SKIPPED.append(f"system tar cannot read {ext}: {err.strip()[:120]}")
                 continue
-            FAILURES.append(f"system tar -x ours.{ext}: {err}")
-            continue
+            if not ansi_can_encode_names() and "unreadable filename" in err:
+                LEGACY_NAMES["systar-read-" + ext] = "the ANSI code page has no such characters"
+                SKIPPED.append(f"systar-read-{ext}: non-ASCII names not compared: " + LEGACY_NAMES["systar-read-" + ext])
+            else:
+                FAILURES.append(f"system tar -x ours.{ext}: {err}")
+                continue
         compare_tree(os.path.join(out, "src"), "systar-read-" + ext)
 
 
