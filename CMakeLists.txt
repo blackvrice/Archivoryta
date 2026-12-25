@@ -8,7 +8,7 @@ project(Archivoryta VERSION 0.2.0 DESCRIPTION "Cross-platform C++23 archive SDK"
 #   · Security (안전한 추출) · Integrity · VFS (읽기 전용 Archive FileSystem) · Package (선택) · C ABI · CLI
 #
 # 의존 SDK (archivoryta.lock.json — 정확한 버전 + SHA-256, 바이너리 패키지 우선):
-#   Axiontela 0.3.0      Base (Error 연동) · Text (UTF-8) · Utility (SHA-256) · IO (디렉터리 · rename 재시도)
+#   Axiontela 0.3.1      Base (Error 연동) · Text (UTF-8) · Utility (SHA-256) · IO (디렉터리 · rename 재시도)
 #   Compressoryta 0.1.0  Raw DEFLATE · gzip · Zstandard · LZ4 Frame 스트리밍 · CRC32
 #   Serivexa 0.2.0       (선택, ARCHIVORYTA_ENABLE_PACKAGE) PackageManifest JSON · CLI --json
 #   Thesoryta · Nexoryta 는 의존하지 않는다 (상위 SDK 가 Archivoryta 를 쓴다 — docs/Dependencies.md)
