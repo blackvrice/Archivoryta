@@ -1,5 +1,6 @@
 // 순차 아카이브 읽기 — 탐색 불가능한 입력 (TAR 계열).
 #include <archivoryta/archive/ArchiveStreamReader.hpp>
+#include <archivoryta/archive/ArchiveReader.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -68,6 +69,10 @@ struct StreamReaderState {
     std::shared_ptr<CountingInput> counted;
     std::unique_ptr<InputStream> decoded;   // RatioGuardInput (압축) — 압축 없으면 nullptr
     std::unique_ptr<TarParser> parser;
+    // 순차 ZIP 스트림 읽기 상태 (v0.2.0)
+    std::optional<ArchiveReader> zipReader;
+    usize zipIndex = 0;
+    std::unique_ptr<EntryReadStream> zipEntryStream;
     std::optional<ArchiveEntryInfo> current;
     std::unordered_set<std::string> seen;
     std::unique_ptr<StreamEntryData> data;
@@ -84,6 +89,15 @@ Result<usize> StreamEntryData::read(ByteSpan out) {
     if (!st_.current || !st_.current->isFile() || st_.currentUnsafe || !st_.current->supported) {
         return usize{0};
     }
+    if (st_.zipReader) {
+        if (!st_.zipEntryStream) return usize{0};
+        auto n = st_.zipEntryStream->read(out);
+        if (!n) {
+            st_.failed = true;
+            return std::unexpected(n.error());
+        }
+        return n;
+    }
     auto n = st_.parser->readData(out);
     if (!n) {
         st_.failed = true;
@@ -97,6 +111,9 @@ Result<usize> StreamEntryData::read(ByteSpan out) {
 }
 
 std::optional<u64> StreamEntryData::remaining() const noexcept {
+    if (st_.zipReader) {
+        return st_.zipEntryStream ? st_.zipEntryStream->remaining() : std::optional<u64>(0);
+    }
     return st_.parser ? std::optional<u64>(st_.parser->dataRemaining()) : std::nullopt;
 }
 
@@ -137,9 +154,31 @@ Result<std::unique_ptr<StreamReaderState>> openState(std::unique_ptr<StreamReade
     case ArchiveFormat::TarGzip: outer = ArchiveCompression::Gzip; break;
     case ArchiveFormat::TarZstd: outer = ArchiveCompression::Zstd; break;
     case ArchiveFormat::TarLz4: outer = ArchiveCompression::Lz4; break;
-    case ArchiveFormat::Zip:
-        return makeError(ErrorCode::UnsupportedFeature,
-                         "sequential ZIP reading is planned for 0.2.0 — use ArchiveReader with a seekable source");
+    case ArchiveFormat::Zip: {
+        // v0.2.0: 순차 ZIP 스트림 읽기 (maxMemoryUsage 한도 내에서 전체 스트림을 버퍼링 후 중앙 디렉터리 색인)
+        if (!ArchiveFormatRegistry::isSupported(format)) {
+            return makeError(ErrorCode::UnsupportedFormat, "ZIP format not available in this build");
+        }
+        std::vector<std::byte> all = std::move(head);
+        const u64 memLimit = o.limits.maxMemoryUsage;
+        std::vector<std::byte> chunk(64 * kKiB);
+        for (;;) {
+            auto n = input.read(chunk);
+            if (!n) return std::unexpected(n.error());
+            if (*n == 0) break;
+            if (memLimit != kUnlimited && all.size() + *n > memLimit) {
+                return makeError(ErrorCode::LimitExceeded, "sequential ZIP stream exceeds maxMemoryUsage");
+            }
+            all.insert(all.end(), chunk.begin(), chunk.begin() + static_cast<std::ptrdiff_t>(*n));
+        }
+        auto zr = ArchiveReader::openMemory(std::move(all), o);
+        if (!zr) return std::unexpected(zr.error());
+        st->format = ArchiveFormat::Zip;
+        st->zipReader = std::move(*zr);
+        st->zipIndex = 0;
+        st->data = std::make_unique<detail::StreamEntryData>(*st);
+        return st;
+    }
     default: return makeError(ErrorCode::UnsupportedFormat, "format cannot be read as a stream");
     }
     if (!ArchiveFormatRegistry::isSupported(format)) {
@@ -211,6 +250,27 @@ Result<const ArchiveEntryInfo*> ArchiveStreamReader::next() {
     }
     if (st.ended) {
         return static_cast<const ArchiveEntryInfo*>(nullptr);
+    }
+    if (st.zipReader) {
+        st.zipEntryStream.reset();
+        const auto& entries = st.zipReader->entries();
+        if (st.zipIndex >= entries.size()) {
+            st.ended = true;
+            st.current.reset();
+            return static_cast<const ArchiveEntryInfo*>(nullptr);
+        }
+        st.current = entries[st.zipIndex++];
+        st.currentUnsafe = st.current->path.empty();
+        st.currentNameError.clear();
+        if (st.current->isFile() && !st.currentUnsafe && st.current->supported) {
+            auto es = st.zipReader->openEntry(st.current->path);
+            if (!es) {
+                st.failed = true;
+                return std::unexpected(es.error());
+            }
+            st.zipEntryStream = std::move(*es);
+        }
+        return &*st.current;
     }
     auto e = detail::guard([&]() { return st.parser->next(); });
     if (!e) {

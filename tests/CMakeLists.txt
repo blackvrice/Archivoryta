@@ -18,6 +18,7 @@ set(_test_sources
     unit/test_tar.cpp
     integration/test_roundtrip.cpp
     integration/test_vfs_package.cpp
+    integration/test_v0_2.cpp
     security/test_security.cpp)
 if(NOT BUILD_SHARED_LIBS)
     # 내부 구성 요소 (TAR 헤더 · 압축 어댑터) — 내부 심볼은 정적 라이브러리에서만 보인다

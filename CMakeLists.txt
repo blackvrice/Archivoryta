@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(Archivoryta VERSION 0.1.0 DESCRIPTION "Cross-platform C++23 archive SDK" LANGUAGES C CXX)
+project(Archivoryta VERSION 0.2.0 DESCRIPTION "Cross-platform C++23 archive SDK" LANGUAGES C CXX)
 
 # Archivoryta — 독립 C++23 범용 아카이브 SDK. docs/Architecture.md
 #
@@ -96,6 +96,7 @@ add_library(Archivoryta
     src/archive/ArchiveReader.cpp
     src/archive/ArchiveStreamReader.cpp
     src/archive/ArchiveWriter.cpp
+    src/archive/ArchiveEditor.cpp
     src/archive/Extract.cpp
     src/vfs/ArchiveFileSystem.cpp)
 add_library(Archivoryta::Archivoryta ALIAS Archivoryta)

@@ -18,6 +18,7 @@
 #include <archivoryta/archive/ArchiveReader.hpp>
 #include <archivoryta/archive/ArchiveStreamReader.hpp>
 #include <archivoryta/archive/ArchiveWriter.hpp>
+#include <archivoryta/archive/ArchiveEditor.hpp>
 #include <archivoryta/vfs/ArchiveFileSystem.hpp>
 #if ARCHIVORYTA_HAS_PACKAGE
 #include <archivoryta/package/PackageManifest.hpp>

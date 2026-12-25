@@ -211,8 +211,12 @@ TEST_CASE("ArchiveStreamReader — 비탐색 입력에서 순차 읽기 · 추�
     auto zip = makeArchive(ArchiveFormat::Zip, {{"a", bytes("a")}});
     MemoryInput zin(zip);
     auto rz = ArchiveStreamReader::open(zin);
-    REQUIRE_FALSE(rz);
-    CHECK(codeOf(rz) == ErrorCode::UnsupportedFeature);
+    REQUIRE(rz);
+    CHECK(rz->format() == ArchiveFormat::Zip);
+    auto e = rz->next();
+    REQUIRE(e);
+    REQUIRE(*e != nullptr);
+    CHECK((*e)->path == "a");
 }
 
 TEST_CASE("결정론적 패키징 — 같은 입력이면 같은 바이트") {
